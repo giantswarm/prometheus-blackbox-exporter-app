@@ -1,31 +1,129 @@
-{{- if .Values.networkPolicy.enabled }}
+{{- $namespace := include "prometheus-blackbox-exporter.namespace" . }}
+{{- $port := ternary .Values.service.port .Values.containerPort (eq .Values.kind "DaemonSet") }}
+{{- $needsDNS := not (has $namespace (list "kube-system" "giantswarm")) }}
+{{- if .Values.ciliumNetworkPolicy.enabled }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ template "prometheus-blackbox-exporter.fullname" . }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "prometheus-blackbox-exporter.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "prometheus-blackbox-exporter.selectorLabels" . | nindent 6 }}
+  egress:
+  {{- with .Values.ciliumNetworkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+    # http-api probe of the Kubernetes API through kubernetes.default.svc.
+    - toEntities:
+        - kube-apiserver
+    # Internet egress probes (www.giantswarm.io, github.com, the registry, grafana.com) and their redirects.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+    # http-irsawebhook probe, shipped by irsa-servicemonitors on AWS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            app.kubernetes.io/name: aws-pod-identity-webhook
+      toPorts:
+        - ports:
+            - port: "9443"
+              protocol: TCP
+    {{- if $needsDNS }}
+    # dns-* probes and name resolution, through CoreDNS and node-local DNS.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: coredns
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: k8s-dns-node-cache
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+            - port: "1053"
+              protocol: ANY
+    {{- end }}
+  {{- end }}
+  {{- with .Values.ciliumNetworkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  ingress:
+  {{- with .Values.ciliumNetworkPolicy.ingress }}
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            app.kubernetes.io/name: alloy
+            app.kubernetes.io/instance: alloy-metrics
+      toPorts:
+        - ports:
+            - port: {{ $port | quote }}
+              protocol: TCP
+  {{- end }}
+{{- else if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ template "prometheus-blackbox-exporter.fullname" . }}
-  namespace: {{ template "prometheus-blackbox-exporter.namespace" . }}
+  namespace: {{ $namespace }}
   labels:
-    {{- include "prometheus-blackbox-exporter.labels" . | nindent 4 }}  
+    {{- include "prometheus-blackbox-exporter.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
       {{- include "prometheus-blackbox-exporter.selectorLabels" . | nindent 6 }}
   ingress:
-{{- if .Values.networkPolicy.allowMonitoringNamespace }}
   - from:
+    {{- if .Values.networkPolicy.allowMonitoringNamespace }}
     - namespaceSelector:
         matchLabels:
           name: monitoring
+    {{- else }}
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: alloy
+          app.kubernetes.io/instance: alloy-metrics
+    {{- end }}
     ports:
-    - port: {{ .Values.service.port }}
+    - port: {{ $port }}
       protocol: TCP
-{{- else }}
-  - {}
-{{- end }}
   egress:
-  - {}
+  - ports:
+    - port: 80
+      protocol: TCP
+    - port: 443
+      protocol: TCP
+    - port: 6443
+      protocol: TCP
+    - port: 9443
+      protocol: TCP
+  {{- if $needsDNS }}
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    - port: 1053
+      protocol: UDP
+    - port: 1053
+      protocol: TCP
+  {{- end }}
   policyTypes:
   - Ingress
   - Egress
 {{- end }}
-
