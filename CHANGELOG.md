@@ -7,6 +7,10 @@ and this project's packages adheres to [Semantic Versioning](http://semver.org/s
 
 ## [Unreleased]
 
+### Changed
+
+- Replace the allow-all network policy with a CiliumNetworkPolicy limited to the probe destinations: the Kubernetes API, the internet on 80 and 443, and the AWS pod identity webhook. Only alloy-metrics can scrape the exporter. Custom probe targets can be allowed through the new egress overrides, and the NetworkPolicy fallback is narrowed the same way.
+
 ## [0.11.0] - 2026-11-12
 
 ### Added

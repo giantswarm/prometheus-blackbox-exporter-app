@@ -466,8 +466,19 @@ prometheusRule:
   rules: []
 
 ## Network policy for chart
+ciliumNetworkPolicy:
+  # Render a CiliumNetworkPolicy. When true, the NetworkPolicy below is not rendered.
+  enabled: true
+  # Replaces the default egress rules when set.
+  egress: []
+  # Added to the egress rules, for probe targets outside the defaults (proxies, other ports).
+  extraEgress: []
+  # Replaces the default ingress rules when set.
+  ingress: []
+
+# NetworkPolicy fallback, rendered when ciliumNetworkPolicy.enabled is false.
 networkPolicy:
-  # Enable network policy and allow access from anywhere
+  # Enable the network policy: ingress from alloy-metrics, egress on the probe ports.
   enabled: true
   # Limit access only from monitoring namespace
   # Before setting this value to true, you must add the name=monitoring label to the monitoring namespace
