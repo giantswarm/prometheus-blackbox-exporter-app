@@ -122,17 +122,12 @@ readinessProbe:
     port: http
 
 nodeSelector: {}
+# The exporter probes from every node, so it tolerates every NoSchedule taint.
+# A list of specific keys misses taints added later, such as those on
+# dedicated node pools.
 tolerations:
   - effect: NoSchedule
     operator: "Exists"
-    key: node-role.kubernetes.io/master
-  - effect: NoSchedule
-    operator: "Exists"
-    key: node-role.kubernetes.io/control-plane
-  - effect: NoSchedule
-    operator: "Equal"
-    value: arm64
-    key: kubernetes.io/arch
 affinity: {}
 
 # if the configuration is managed as secret outside the chart, using SealedSecret for example,
