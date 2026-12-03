@@ -123,8 +123,6 @@ readinessProbe:
 
 nodeSelector: {}
 # The exporter probes from every node, so it tolerates every NoSchedule taint.
-# A list of specific keys misses taints added later, such as those on
-# dedicated node pools.
 tolerations:
   - effect: NoSchedule
     operator: "Exists"
