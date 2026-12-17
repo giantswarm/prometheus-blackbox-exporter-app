@@ -150,16 +150,26 @@ config:
     # EU installations reach in ~50ms, and a routine cross-border slowdown pushed probes
     # past the former 4.5s effective deadline while the responses still carried HTTP 200 -
     # blackbox records the status code once the response headers arrive and only then
-    # fails on the body read, so probe_http_status_code 200 with probe_success 0 is the
-    # expected shape of a latency-induced failure.
+    # fails on the body read, so probe_http_status_code 200 with probe_success 0 was the
+    # shape of a latency-induced failure while this module sent GET. With HEAD there is
+    # no body read: a probe that runs out of time now ends with probe_http_status_code 0.
     # This is a separate module rather than a longer timeout on http_2xx because several
     # installations pin http_2xx in their own custom values, which would silently revert
     # the change there. Every target using this module also needs its scrapeTimeout
     # raised - the effective deadline is min(module timeout, scrapeTimeout - 0.5s offset).
+    # The probes use HEAD because a GET downloads the whole page on every probe: about
+    # 1.7 MB for grafana.com, 540 KB for github.com and 116 KB for www.giantswarm.io, from
+    # every node every 30s. That is about 6.8 GB per node per day, and where nodes sit
+    # behind a NAT gateway (for example on AWS) all of it is billed per GB. A HEAD
+    # request still resolves the name, connects, completes TLS and gets a 2xx status,
+    # which is what "reachable" means here, and it returns no body. What it no longer
+    # catches is a path that completes the handshake but stalls on a large response.
+    # A target whose final answer to HEAD is not 2xx reads as down.
     http_2xx_egress:
       prober: http
       timeout: 15s
       http:
+        method: HEAD
         valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
         preferred_ip_protocol: "ip4"
         follow_redirects: true
