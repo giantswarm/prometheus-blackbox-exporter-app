@@ -15,7 +15,7 @@ spec:
     {{- if eq .Values.kind "DaemonSet" }}
     updateMode: Initial
     {{- else }}
-    updateMode: Auto
+    updateMode: InPlaceOrRecreate
     {{- end }}
   resourcePolicy:
     containerPolicies:
